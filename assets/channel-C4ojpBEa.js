@@ -1,0 +1,1 @@
+var t=Object.defineProperty;var o=(r,a)=>t(r,"name",{value:a,configurable:!0});import{ot as s,st as n}from"./chunk-VPRB5NB3-S6YmNy7I.js";var p=o((r,a)=>n.lang.round(s.parse(r)[a]),"channel");export{p as t};

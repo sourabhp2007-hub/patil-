@@ -1,0 +1,1 @@
+var t=Object.defineProperty;var e=(i,o)=>t(i,"name",{value:o,configurable:!0});import{iO as r}from"./index-VDsTcuHf.js";var n=new Map;for(const i of r)for(const o of i.methods)o.purpose==="channel"&&o.provider&&n.set(o.provider,i);var a=[...n.values()];function d(i){return n.get(i)}e(d,"chatPluginDefinition");export{a as n,d as t};

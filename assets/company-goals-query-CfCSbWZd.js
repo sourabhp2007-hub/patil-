@@ -1,0 +1,1 @@
+var o=Object.defineProperty;var r=(e,s)=>o(e,"name",{value:s,configurable:!0});import{Ow as t,Yw as a}from"./index-VDsTcuHf.js";import{t as i}from"./goals-CXXPWRa5.js";var u=6e4;function f(e){return a({queryKey:t.goals.list(e),queryFn:r(()=>i.list(e),"queryFn"),staleTime:u,refetchOnWindowFocus:!1})}r(f,"companyGoalsQuery");export{f as t};

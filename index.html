@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en" class="dark" data-ui-refresh>
+  <head>
+    <script>(() => {
+          const detailRoute = pathname => {
+            const parts = pathname.split("/").filter(Boolean);
+            const route = parts.length === 3 ? parts[1] : parts.length === 2 ? parts[0] : null;
+            if (route === "chats") return "chats";
+            if (route === "issues" && !["all", "active", "backlog", "done", "recent"].includes(parts[parts.length - 1])) return "issues";
+            return null;
+          };
+          const collectionRoute = pathname => {
+            const parts = pathname.split("/").filter(Boolean);
+            const second = parts.length >= 2 ? parts[1] : null;
+            const first = parts[0] ?? null;
+            if (first === "inbox" || second === "inbox") return "inbox";
+            if ((parts.length === 1 && (first === "issues" || first === "tasks")) || (parts.length === 2 && (second === "issues" || second === "tasks"))) return "issues_collection";
+            if (parts.length === 3 && second === "issues" && ["all", "active", "backlog", "done", "recent"].includes(parts[2])) return "issues_collection";
+            return null;
+          };
+          const evaluateMineRoute = function evaluateMineRouteDecision(pathname, search, options, constants) {
+	const validViews = new Set(constants.taskViewKeys);
+	const normalizeKey = (value) => typeof value === "string" && validViews.has(value) ? value : null;
+	const mapLegacyKey = (value) => {
+		if (value === "inbox") return "mine";
+		if (value === "blocked") return "needs_attention";
+		if (value === "unread" || value === "all") return value;
+		return null;
+	};
+	let storage = null;
+	try {
+		if (options && "storage" in options) storage = options.storage ?? null;
+		else if (typeof window !== "undefined" && window.localStorage) storage = window.localStorage;
+		else if (typeof localStorage !== "undefined") storage = localStorage;
+	} catch {
+		storage = null;
+	}
+	let storedContextMode = null;
+	let storedContextUserId = null;
+	if (storage && typeof storage.getItem === "function") try {
+		const rawContext = storage.getItem(constants.bareRouteContextKey);
+		if (rawContext) {
+			const parsed = JSON.parse(rawContext);
+			if (parsed && typeof parsed === "object" && typeof parsed.userId === "string" && parsed.userId.length > 0 && (parsed.mode === "coordinator" || parsed.mode === "streamlined" || parsed.mode === "organization")) {
+				storedContextUserId = parsed.userId;
+				storedContextMode = parsed.mode;
+			}
+		}
+	} catch {}
+	const contextMatchesOptionUser = options?.userId === void 0 || options.userId !== null && storedContextUserId === options.userId;
+	let mode = "unknown";
+	if (options?.coordinatorEnabled === true) mode = "coordinator";
+	else if (options?.coordinatorEnabled === false) {
+		if (options.combinedInboxTasksEnabled === true) mode = "streamlined";
+		else if (options.combinedInboxTasksEnabled === false) mode = "organization";
+		else mode = contextMatchesOptionUser && storedContextMode === "streamlined" ? "streamlined" : "organization";
+	} else if (contextMatchesOptionUser && storedContextMode !== null) mode = storedContextMode;
+	let storedView = "all";
+	if (storage && typeof storage.getItem === "function") try {
+		const effectiveUserId = options?.userId !== void 0 ? options.userId : contextMatchesOptionUser ? storedContextUserId : null;
+		const effectiveCompanyId = options?.companyId !== void 0 && options.companyId !== null ? options.companyId : storage.getItem(constants.selectedCompanyKey) || null;
+		if (mode === "streamlined") storedView = normalizeKey(storage.getItem(constants.lastViewKey)) ?? constants.defaultView;
+		else if (mode === "coordinator" && effectiveUserId) {
+			let resolved = null;
+			if (effectiveCompanyId) {
+				const v2Key = JSON.stringify([
+					constants.v2Prefix,
+					effectiveCompanyId,
+					effectiveUserId
+				]);
+				resolved = normalizeKey(storage.getItem(v2Key));
+			}
+			if (!resolved) {
+				const legacyKey = constants.v1Prefix + encodeURIComponent(effectiveUserId);
+				resolved = mapLegacyKey(storage.getItem(legacyKey));
+			}
+			storedView = resolved ?? constants.defaultView;
+		}
+	} catch {
+		storedView = mode === "streamlined" || mode === "coordinator" ? constants.defaultView : "all";
+	}
+	else if (mode === "streamlined" || mode === "coordinator" && options?.userId) storedView = constants.defaultView;
+	if (!pathname) return {
+		mode,
+		storedView,
+		minePrefix: null
+	};
+	const parts = pathname.split("/").filter(Boolean);
+	if (parts.length < 2) return {
+		mode,
+		storedView,
+		minePrefix: null
+	};
+	const prefix = parts[0];
+	const second = parts[1];
+	if (second === "inbox") {
+		const minePrefix = parts.length === 2 || parts.length === 3 && parts[2] === "mine" ? prefix : null;
+		return {
+			mode,
+			storedView,
+			minePrefix
+		};
+	}
+	if (parts.length === 2 && (second === "issues" || second === "tasks")) try {
+		const params = new URLSearchParams(search || "");
+		if ((mode === "streamlined" ? constants.streamlinedOrgParams : constants.coordinatorOrgParams).some((param) => params.getAll(param).some((val) => val.length > 0))) return {
+			mode,
+			storedView,
+			minePrefix: null
+		};
+		const requestedView = params.get(constants.viewParam);
+		if (requestedView === "mine" || requestedView === "inbox") return {
+			mode,
+			storedView,
+			minePrefix: prefix
+		};
+		if (requestedView !== null) return {
+			mode,
+			storedView,
+			minePrefix: null
+		};
+		return {
+			mode,
+			storedView,
+			minePrefix: storedView === "mine" ? prefix : null
+		};
+	} catch {
+		return {
+			mode,
+			storedView,
+			minePrefix: null
+		};
+	}
+	return {
+		mode,
+		storedView,
+		minePrefix: null
+	};
+};
+          const mineRouteConstants = {"defaultView":"mine","viewParam":"view","lastViewKey":"paperclip:tasks:last-view","v2Prefix":"paperclip:coordinator-task-view:v2","v1Prefix":"paperclip:task-list-view:v1:coordinator:","selectedCompanyKey":"paperclip.selectedCompanyId","bareRouteContextKey":"paperclip:tasks:bare-route-context:v1","taskViewKeys":["mine","unread","blocked","recent","everything","archived","needs_attention","all","active","backlog","done"],"streamlinedOrgParams":["assignee","workspace","participantAgentId","originKind","q","updated","updatedFrom","updatedTo"],"coordinatorOrgParams":["assignee","workspace","participantAgentId","originKind","q","updated","updatedFrom","updatedTo","workspaceId","status","label","sortField","sortDir"]};
+          const minePrefix = (pathname, search) => evaluateMineRoute(pathname, search, undefined, mineRouteConstants).minePrefix;
+          const append = href => {
+            const link = document.createElement("link");
+            link.rel = "modulepreload";
+            link.href = href;
+            link.crossOrigin = "";
+            document.head.appendChild(link);
+          };
+          let requested = false;
+          const preload = (speculative = false, kind = "issues") => {
+            if (requested) return;
+            requested = true;
+            if (speculative) {
+              void fetch("/assets/issue-detail-C48vmtpO.js", { credentials: "same-origin", cache: "force-cache", priority: "low" }).then(async response => {
+                await response.arrayBuffer();
+                if (response.ok && response.headers.get("cache-control")?.split(",").some(value => value.trim().toLowerCase() === "immutable")) append("/assets/issue-detail-C48vmtpO.js");
+              }).catch(() => {});
+              return;
+            }
+            for (const href of kind === "chats" ? ["/assets/AgentChat-CGlsqWY2.js","/assets/rolldown-runtime-B5PAVp_q.js","/assets/recent-agent-chats-L5MQGSEc.js","/assets/issue-detail-C48vmtpO.js","/assets/collections-15n_CPCr.js"] : ["/assets/issue-detail-C48vmtpO.js","/assets/rolldown-runtime-B5PAVp_q.js","/assets/collections-15n_CPCr.js"]) append(href);
+          };
+          const startEarlyShellBootstrap = () => {
+            const startedAt = Date.now();
+            const opts = { credentials: "include", headers: { Accept: "application/json" }, cache: "no-store" };
+            window["__PAPERCLIP_EARLY_HEALTH_BOOTSTRAP__"] = {
+              startedAt,
+              promise: fetch("/api/health", opts)
+                .then(response => response.ok ? response.json() : null)
+                .catch(() => null),
+            };
+            window["__PAPERCLIP_EARLY_SESSION_BOOTSTRAP__"] = {
+              startedAt,
+              promise: fetch("/api/auth/get-session", opts)
+                .then(response => response.ok ? response.json() : null)
+                .catch(() => null),
+            };
+          };
+          const currentRoute = detailRoute(location.pathname);
+          if (currentRoute) {
+            preload(false, currentRoute);
+            startEarlyShellBootstrap();
+            // A hard load of a task starts the chat's first-frame data now, in
+            // parallel with the app's JavaScript; the page adopts this answer.
+            const parts = location.pathname.split("/").filter(Boolean);
+            const ref = parts[parts.length - 1];
+            if (parts[parts.length - 2] === "issues" && ref) {
+              window["__PAPERCLIP_EARLY_CHAT_BOOTSTRAP__"] = {
+                ref: decodeURIComponent(ref),
+                startedAt: Date.now(),
+                promise: fetch("/api/issues/" + ref + "/chat-bootstrap", { credentials: "include", headers: { Accept: "application/json" } })
+                  .then(response => response.ok ? response.json() : null)
+                  .catch(() => null),
+              };
+            } else if (parts.length === 3 && parts[1] === "chats" && parts[0] && parts[2]) {
+              try {
+                const decodedPrefix = decodeURIComponent(parts[0]);
+                const decodedAgentRef = decodeURIComponent(parts[2]);
+                if (decodedPrefix && !decodedPrefix.includes("/") && decodedAgentRef && !decodedAgentRef.includes("/")) {
+                  window["__PAPERCLIP_EARLY_AGENT_CHAT_BOOTSTRAP__"] = {
+                    prefix: decodedPrefix.toUpperCase(),
+                    agentRef: decodedAgentRef,
+                    startedAt: Date.now(),
+                    promise: fetch(
+                      "/api/companies/by-prefix/" + encodeURIComponent(decodedPrefix) + "/chats/" + encodeURIComponent(decodedAgentRef) + "/bootstrap",
+                      { credentials: "include", headers: { Accept: "application/json" } },
+                    )
+                      .then(response => response.ok
+                        ? response.json()
+                        : (response.status === 401 || response.status === 403 ? { __earlyBootstrapHttpStatus: response.status } : null))
+                      .catch(() => null),
+                  };
+                }
+              } catch {}
+            }
+          } else {
+            const currentCollection = collectionRoute(location.pathname);
+            if (currentCollection) {
+              startEarlyShellBootstrap();
+            }
+            if (currentCollection === "inbox") {
+              for (const href of ["/assets/collections-15n_CPCr.js","/assets/rolldown-runtime-B5PAVp_q.js"]) append(href);
+            } else if (currentCollection === "issues_collection") {
+              for (const href of ["/assets/collections-15n_CPCr.js","/assets/rolldown-runtime-B5PAVp_q.js"]) append(href);
+            }
+            const prefix = minePrefix(location.pathname, location.search);
+            if (prefix) {
+              // A hard load of Mine starts the snapshot fetch in parallel with
+              // downloading and evaluating the app's JavaScript.
+              try {
+                const decodedPrefix = decodeURIComponent(prefix);
+                if (decodedPrefix && !decodedPrefix.includes("/")) {
+                  window["__PAPERCLIP_EARLY_MINE_BOOTSTRAP__"] = {
+                    prefix: decodedPrefix.toUpperCase(),
+                    startedAt: Date.now(),
+                    promise: fetch("/api/companies/by-prefix/" + encodeURIComponent(decodedPrefix) + "/inbox/mine", {
+                      credentials: "include",
+                      headers: { Accept: "application/json" },
+                    })
+                      .then(response => response.ok ? response.json() : null)
+                      .catch(() => null),
+                  };
+                }
+              } catch {}
+            }
+          }
+          window.addEventListener("paperclip:task-collection-painted", () => preload(true), { once: true });
+          const onIntent = event => {
+            const link = event.target.closest?.("a[href]");
+            if (link?.origin === location.origin && detailRoute(link.pathname)) preload(true);
+          };
+          document.addEventListener("pointerover", onIntent, { passive: true });
+          document.addEventListener("pointerdown", onIntent, { passive: true });
+          document.addEventListener("focusin", onIntent);
+        })();</script>
+
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#212220" />
+    <meta name="apple-mobile-web-app-title" content="Paperclip" />
+    <title>Paperclip</title>
+    <!-- PAPERCLIP_OPEN_GRAPH_START -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Paperclip" />
+    <meta property="og:title" content="Paperclip" />
+    <meta property="og:description" content="Control plane for AI-agent companies." />
+    <meta property="og:image" content="/og-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- PAPERCLIP_OPEN_GRAPH_END -->
+    <!-- PAPERCLIP_RUNTIME_BRANDING_START -->
+    <!-- PAPERCLIP_RUNTIME_BRANDING_END -->
+    <!-- PAPERCLIP_FAVICON_START -->
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <!-- PAPERCLIP_FAVICON_END -->
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" crossorigin="use-credentials" />
+    <link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/InterVariable-Italic.woff2" as="font" type="font/woff2" crossorigin />
+    <script>
+      (() => {
+        const key = "paperclip.theme";
+        const lightThemeColor = "#ffffff";
+        try {
+          const refreshed = window.localStorage.getItem("paperclip.legacy-ui") !== "true";
+          document.documentElement.toggleAttribute("data-ui-refresh", refreshed);
+          const darkThemeColor = refreshed ? "#212220" : "#18181b";
+          const stored = window.localStorage.getItem(key);
+          const prefersDark =
+            typeof window.matchMedia === "function" &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches;
+          const fallback = prefersDark ? "dark" : "light";
+          const theme = stored === "light" || stored === "dark" ? stored : fallback;
+          const isDark = theme === "dark";
+          document.documentElement.classList.toggle("dark", isDark);
+          document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+          const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+          if (themeColorMeta) {
+            themeColorMeta.setAttribute("content", isDark ? darkThemeColor : lightThemeColor);
+          }
+        } catch {
+          document.documentElement.classList.add("dark");
+          document.documentElement.style.colorScheme = "dark";
+        }
+      })();
+    </script>
+    <script type="module" crossorigin src="/assets/index-VDsTcuHf.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-B5PAVp_q.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-DrBEFbeu.css">
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- Keep recovery outside #root so it cannot be mistaken for a mounted app.
+         It must work even when the app's JavaScript or stylesheet cannot load. -->
+    <section id="paperclip-startup" role="status" aria-live="polite" hidden>
+      <div class="mx-auto flex min-h-screen max-w-2xl flex-col justify-center space-y-4 px-4 py-10">
+        <div>
+          <h1 id="paperclip-startup-title" class="text-lg font-semibold">Paperclip couldn’t start</h1>
+          <p id="paperclip-startup-message" class="mt-1 text-sm text-muted-foreground">
+            Part of the app failed to load. Check your connection and reload this page to try again.
+          </p>
+        </div>
+        <div>
+          <button id="paperclip-startup-reload" type="button" class="inline-flex items-center rounded-md border border-input bg-background px-3 py-1.5 text-sm font-medium shadow-sm hover:bg-accent hover:text-accent-foreground">
+            Reload page
+          </button>
+        </div>
+      </div>
+    </section>
+    <script>
+      // This guard is deliberately inline and independent of the module graph:
+      // React's error boundary cannot catch an import that prevents React loading.
+      (() => {
+        const root = document.getElementById("root");
+        const notice = document.getElementById("paperclip-startup");
+        const title = document.getElementById("paperclip-startup-title");
+        const message = document.getElementById("paperclip-startup-message");
+        const reload = document.getElementById("paperclip-startup-reload");
+        const retry = () => window.location.reload();
+        const finished = () => root.childElementCount > 0;
+        const cleanup = () => {
+          clearTimeout(timer);
+          observer.disconnect();
+          window.removeEventListener("error", onError, true);
+          window.removeEventListener("unhandledrejection", onFailure);
+          reload.removeEventListener("click", retry);
+          notice.remove();
+        };
+        const onFailure = () => {
+          if (finished()) return cleanup();
+          title.textContent = "Paperclip couldn’t start";
+          message.textContent = "Part of the app failed to load. Check your connection and reload this page to try again.";
+          notice.hidden = false;
+        };
+        const onError = (event) => {
+          // Ignore images and other incidental resources. Preserve the original
+          // error for the browser console; never display raw errors or URLs here.
+          if (event instanceof ErrorEvent || event.target instanceof HTMLScriptElement ||
+              (event.target instanceof HTMLLinkElement && event.target.rel === "stylesheet")) onFailure();
+        };
+        const observer = new MutationObserver(() => { if (finished()) cleanup(); });
+        observer.observe(root, { childList: true });
+        const timer = setTimeout(() => {
+          if (finished()) return cleanup();
+          if (!notice.hidden) return;
+          title.textContent = "Paperclip is taking longer to load";
+          message.textContent = "You can keep waiting, or reload this page to try again.";
+          notice.hidden = false;
+        }, 30_000);
+        window.addEventListener("error", onError, true);
+        window.addEventListener("unhandledrejection", onFailure);
+        reload.addEventListener("click", retry);
+      })();
+    </script>
+  </body>
+</html>

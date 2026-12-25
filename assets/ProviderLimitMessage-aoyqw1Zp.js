@@ -1,0 +1,1 @@
+var s=Object.defineProperty;var r=(e,i)=>s(e,"name",{value:i,configurable:!0});import{zn as t}from"./issue-detail-C48vmtpO.js";function m({children:e}){return t(e)}r(m,"ProviderLimitMessage");export{m as t};
